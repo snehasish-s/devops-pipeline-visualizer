@@ -39,12 +39,9 @@ def get_db_connection(app):
             uri=True,
         )
     else:
-        # Increase timeout so gunicorn workers wait for each other during boot
-        conn = sqlite3.connect(db_path, timeout=20)
-        try:
-            conn.execute("PRAGMA journal_mode=WAL")  # Better concurrent read perf
-        except sqlite3.OperationalError:
-            pass  # Ignore if another worker has temporarily locked the DB to set WAL mode
+        # Render's filesystem doesn't handle SQLite WAL mode well across multiple workers.
+        # Use default rollback journal and increased timeout for concurrent access.
+        conn = sqlite3.connect(db_path, timeout=30)
 
     conn.row_factory = sqlite3.Row
     return conn

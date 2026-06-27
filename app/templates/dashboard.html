@@ -617,12 +617,24 @@
 
                 // Update events table
                 if (data.events && data.events.length > 0) {
-                    emptyState.style.display = 'none';
                     const rows = data.events.map((event, i) => renderEventRow(event, i)).join('');
-                    // Keep empty state hidden, replace only event rows
                     eventsBody.innerHTML = rows;
                 } else {
-                    emptyState.style.display = 'flex';
+                    eventsBody.innerHTML = `
+                        <div class="flex flex-col items-center justify-center py-20 px-4">
+                            <div class="text-6xl mb-4">📡</div>
+                            <div class="text-xl font-black font-sans text-brutal-white/30 uppercase tracking-widest mb-2">
+                                Waiting for Events
+                            </div>
+                            <div class="text-xs font-mono text-brutal-white/20 max-w-md text-center">
+                                Push code to GitHub and events will appear here in real-time.
+                            </div>
+                            <div class="mt-6 flex items-center gap-2">
+                                <div class="w-2 h-2 bg-brutal-yellow animate-pulse rounded-full"></div>
+                                <span class="text-[10px] font-mono text-brutal-yellow/50 uppercase tracking-widest">Listening...</span>
+                            </div>
+                        </div>
+                    `;
                 }
 
                 // Update timestamp

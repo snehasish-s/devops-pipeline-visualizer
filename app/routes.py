@@ -115,6 +115,9 @@ def webhook():
     event_type = request.headers.get("X-GitHub-Event", "unknown")
     payload = request.get_json(silent=True) or {}
 
+    if event_type == "ping":
+        return jsonify({"status": "ok", "message": "pong"}), 200
+
     event_data = parse_github_event(event_type, payload, current_app)
 
     if event_data is None:

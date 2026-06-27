@@ -39,8 +39,12 @@ def get_db_connection(app):
             uri=True,
         )
     else:
-        conn = sqlite3.connect(db_path)
-        conn.execute("PRAGMA journal_mode=WAL")  # Better concurrent read perf
+        # Increase timeout so gunicorn workers wait for each other during boot
+        conn = sqlite3.connect(db_path, timeout=20)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")  # Better concurrent read perf
+        except sqlite3.OperationalError:
+            pass  # Ignore if another worker has temporarily locked the DB to set WAL mode
 
     conn.row_factory = sqlite3.Row
     return conn

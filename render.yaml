@@ -1,0 +1,39 @@
+# ══════════════════════════════════════════════════════
+# Render.com — Service Configuration (render.yaml)
+# ══════════════════════════════════════════════════════
+# Deploy this file to the repo root.
+# Render auto-detects it and uses Docker runtime.
+# Free tier: 750 hours/month, auto-sleep after 15min.
+# ══════════════════════════════════════════════════════
+
+services:
+  - type: web
+    name: devops-pipeline-visualizer
+    runtime: docker
+    plan: free
+    region: oregon
+
+    # Render will build using the Dockerfile at repo root
+    dockerfilePath: ./Dockerfile
+
+    # Health check endpoint
+    healthCheckPath: /
+
+    # Environment variables — set actual values in Render Dashboard
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GITHUB_WEBHOOK_SECRET
+        sync: false  # Set manually in dashboard
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        value: us-east-1
+      - key: S3_BUCKET_NAME
+        sync: false
+      - key: SNS_TOPIC_ARN
+        sync: false
+      - key: PORT
+        value: "5000"

@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="DevOps Pipeline Visualizer — Real-time GitHub webhook event dashboard with AWS integration.">
+    <title>DEVOPS PIPELINE VISUALIZER</title>
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts — Brutalist style: Space Mono + Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Inter:wght@300;400;600;800;900&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        mono: ['"Space Mono"', 'monospace'],
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                    colors: {
+                        brutal: {
+                            black: '#0a0a0a',
+                            white: '#f5f0e8',
+                            yellow: '#ffd500',
+                            red: '#ff2d2d',
+                            green: '#00ff88',
+                            blue: '#4d7cff',
+                            pink: '#ff3cac',
+                            orange: '#ff6b35',
+                            purple: '#a855f7',
+                            cyan: '#22d3ee',
+                        }
+                    },
+                    animation: {
+                        'glitch': 'glitch 2s infinite',
+                        'scanline': 'scanline 6s linear infinite',
+                        'pulse-brutal': 'pulse-brutal 2s ease-in-out infinite',
+                        'slide-up': 'slide-up 0.4s ease-out',
+                        'slide-in-left': 'slide-in-left 0.5s ease-out',
+                        'counter-spin': 'counter-spin 20s linear infinite',
+                        'blink': 'blink 1s step-start infinite',
+                    },
+                    keyframes: {
+                        glitch: {
+                            '0%, 100%': { transform: 'translate(0)' },
+                            '20%': { transform: 'translate(-3px, 3px)' },
+                            '40%': { transform: 'translate(-3px, -3px)' },
+                            '60%': { transform: 'translate(3px, 3px)' },
+                            '80%': { transform: 'translate(3px, -3px)' },
+                        },
+                        scanline: {
+                            '0%': { transform: 'translateY(-100%)' },
+                            '100%': { transform: 'translateY(100vh)' },
+                        },
+                        'pulse-brutal': {
+                            '0%, 100%': { transform: 'scale(1)', opacity: '1' },
+                            '50%': { transform: 'scale(1.05)', opacity: '0.9' },
+                        },
+                        'slide-up': {
+                            '0%': { transform: 'translateY(30px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        'slide-in-left': {
+                            '0%': { transform: 'translateX(-100px)', opacity: '0' },
+                            '100%': { transform: 'translateX(0)', opacity: '1' },
+                        },
+                        'counter-spin': {
+                            '0%': { transform: 'rotate(0deg)' },
+                            '100%': { transform: 'rotate(-360deg)' },
+                        },
+                        'blink': {
+                            '50%': { opacity: '0' },
+                        },
+                    },
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* ═══════════════════════════════════════════════════════
+           BRUTALIST BASE STYLES
+           ═══════════════════════════════════════════════════════ */
+        * {
+            cursor: crosshair;
+        }
+        body {
+            background-color: #0a0a0a;
+            color: #f5f0e8;
+            font-family: 'Space Mono', monospace;
+            overflow-x: hidden;
+        }
+
+        /* CRT Scanline Overlay */
+        .scanline-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            z-index: 9999;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0,0,0,0) 0px,
+                rgba(0,0,0,0) 2px,
+                rgba(0,0,0,0.05) 2px,
+                rgba(0,0,0,0.05) 4px
+            );
+        }
+
+        /* Moving scanline */
+        .scanline-bar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, transparent, rgba(255,213,0,0.15), transparent);
+            animation: scanline 6s linear infinite;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /* Brutalist thick borders */
+        .brutal-border {
+            border: 4px solid #f5f0e8;
+        }
+
+        .brutal-border-yellow {
+            border: 4px solid #ffd500;
+        }
+
+        .brutal-border-red {
+            border: 4px solid #ff2d2d;
+        }
+
+        /* Brutalist shadow — hard offset, no blur */
+        .brutal-shadow {
+            box-shadow: 8px 8px 0px #ffd500;
+        }
+
+        .brutal-shadow-red {
+            box-shadow: 8px 8px 0px #ff2d2d;
+        }
+
+        .brutal-shadow-green {
+            box-shadow: 8px 8px 0px #00ff88;
+        }
+
+        .brutal-shadow-pink {
+            box-shadow: 8px 8px 0px #ff3cac;
+        }
+
+        .brutal-shadow-blue {
+            box-shadow: 8px 8px 0px #4d7cff;
+        }
+
+        /* Rotating background decoration */
+        .deco-circle {
+            position: absolute;
+            border: 3px dashed rgba(255,213,0,0.2);
+            border-radius: 50%;
+            animation: counter-spin 20s linear infinite;
+            pointer-events: none;
+        }
+
+        /* Noise texture overlay */
+        .noise-bg {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            z-index: 9998;
+            opacity: 0.03;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+            background-size: 256px 256px;
+        }
+
+        /* Status badges — maximalist colors */
+        .badge-success { background: #00ff88; color: #0a0a0a; }
+        .badge-open { background: #4d7cff; color: #f5f0e8; }
+        .badge-merged { background: #a855f7; color: #f5f0e8; }
+        .badge-closed { background: #ff2d2d; color: #f5f0e8; }
+        .badge-forced { background: #ff6b35; color: #0a0a0a; }
+        .badge-synced { background: #22d3ee; color: #0a0a0a; }
+        .badge-review { background: #ff3cac; color: #f5f0e8; }
+        .badge-production { background: #ffd500; color: #0a0a0a; }
+        .badge-default { background: #f5f0e8; color: #0a0a0a; }
+
+        /* Glitch text effect on hover */
+        .glitch-hover:hover {
+            animation: glitch 0.3s ease;
+            text-shadow: 2px 0 #ff2d2d, -2px 0 #4d7cff;
+        }
+
+        /* Brutalist table styling */
+        .brutal-table tr {
+            border-bottom: 2px solid rgba(245,240,232,0.1);
+            transition: all 0.15s ease;
+        }
+        .brutal-table tr:hover {
+            background: rgba(255,213,0,0.05);
+            border-left: 6px solid #ffd500;
+        }
+
+        /* Live indicator pulse */
+        .live-dot {
+            width: 12px;
+            height: 12px;
+            background: #00ff88;
+            border-radius: 50%;
+            display: inline-block;
+            animation: pulse-brutal 2s ease-in-out infinite;
+            box-shadow: 0 0 20px rgba(0,255,136,0.5);
+        }
+
+        /* Scroll reveal animation */
+        .reveal-on-scroll {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.6s ease;
+        }
+        .reveal-on-scroll.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Custom scrollbar — brutalist */
+        ::-webkit-scrollbar {
+            width: 12px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0a0a0a;
+            border-left: 2px solid #ffd500;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #ffd500;
+            border: 2px solid #0a0a0a;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #ff2d2d;
+        }
+
+        /* Counter animation */
+        .count-up {
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* Marquee ticker */
+        .ticker {
+            display: flex;
+            animation: ticker-scroll 30s linear infinite;
+        }
+        @keyframes ticker-scroll {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+    </style>
+</head>
+
+<body class="min-h-screen relative">
+    <!-- ═══ CRT Effects ═══ -->
+    <div class="scanline-overlay"></div>
+    <div class="scanline-bar"></div>
+    <div class="noise-bg"></div>
+
+    <!-- ═══ Decorative Background Elements ═══ -->
+    <div class="deco-circle" style="width:600px;height:600px;top:-200px;right:-200px;"></div>
+    <div class="deco-circle" style="width:400px;height:400px;bottom:-100px;left:-100px;border-color:rgba(255,45,45,0.15);animation-duration:15s;"></div>
+    <div class="deco-circle" style="width:200px;height:200px;top:50%;left:50%;border-color:rgba(168,85,247,0.1);animation-duration:25s;"></div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         HEADER
+         ═══════════════════════════════════════════════════════ -->
+    <header class="relative z-10 border-b-4 border-brutal-yellow bg-brutal-black">
+        <div class="max-w-7xl mx-auto px-6 py-6">
+            <!-- Top ticker bar -->
+            <div class="overflow-hidden mb-4 border-2 border-brutal-yellow/30 bg-brutal-yellow/5 py-1">
+                <div class="ticker whitespace-nowrap font-mono text-xs text-brutal-yellow/70">
+                    <span class="mx-8">█ DEVOPS PIPELINE VISUALIZER</span>
+                    <span class="mx-8">█ GITHUB WEBHOOKS → S3 → SNS → DASHBOARD</span>
+                    <span class="mx-8">█ REAL-TIME MONITORING</span>
+                    <span class="mx-8">█ PUSH • PULL_REQUEST • DEPLOYMENT</span>
+                    <span class="mx-8">█ AUTO-REFRESH: 10s</span>
+                    <span class="mx-8">█ DEVOPS PIPELINE VISUALIZER</span>
+                    <span class="mx-8">█ GITHUB WEBHOOKS → S3 → SNS → DASHBOARD</span>
+                    <span class="mx-8">█ REAL-TIME MONITORING</span>
+                    <span class="mx-8">█ PUSH • PULL_REQUEST • DEPLOYMENT</span>
+                    <span class="mx-8">█ AUTO-REFRESH: 10s</span>
+                </div>
+            </div>
+
+            <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <!-- Title block -->
+                <div>
+                    <div class="flex items-center gap-3 mb-2">
+                        <span class="text-4xl">⚡</span>
+                        <h1 class="text-4xl md:text-5xl font-black font-sans tracking-tighter uppercase glitch-hover">
+                            <span class="text-brutal-yellow">DEV</span><span class="text-brutal-white">OPS</span>
+                        </h1>
+                    </div>
+                    <p class="text-sm text-brutal-white/50 font-mono tracking-widest uppercase">
+                        Pipeline Event Visualizer // Real-Time Dashboard
+                    </p>
+                </div>
+
+                <!-- Status indicator -->
+                <div class="flex items-center gap-4">
+                    <div id="connection-status" class="flex items-center gap-2 brutal-border px-4 py-2 bg-brutal-black">
+                        <span class="live-dot"></span>
+                        <span class="font-mono text-sm text-brutal-green uppercase font-bold tracking-wider">LIVE</span>
+                    </div>
+                    <div class="font-mono text-xs text-brutal-white/40">
+                        <div>LAST UPDATE</div>
+                        <div id="last-update" class="text-brutal-yellow">--:--:--</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ═══════════════════════════════════════════════════════
+         MAIN CONTENT
+         ═══════════════════════════════════════════════════════ -->
+    <main class="relative z-10 max-w-7xl mx-auto px-6 py-8 space-y-8">
+
+        <!-- ═══ STATS CARDS ═══ -->
+        <section id="stats-section">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="w-8 h-1 bg-brutal-yellow"></div>
+                <h2 class="text-xs font-mono tracking-[0.3em] uppercase text-brutal-white/50">Pipeline Statistics</h2>
+                <div class="flex-1 h-px bg-brutal-white/10"></div>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+                <!-- Total Events -->
+                <div class="brutal-border-yellow bg-brutal-black p-6 brutal-shadow relative overflow-hidden group hover:translate-x-[-4px] hover:translate-y-[-4px] hover:shadow-[12px_12px_0px_#ffd500] transition-all duration-200">
+                    <div class="absolute top-0 right-0 text-[80px] font-black text-brutal-yellow/5 leading-none select-none">Σ</div>
+                    <div class="relative">
+                        <div class="text-xs font-mono text-brutal-yellow/70 tracking-widest uppercase mb-2">Total Events</div>
+                        <div id="stat-total" class="text-5xl font-black font-sans text-brutal-yellow count-up">0</div>
+                        <div class="mt-2 h-1 bg-brutal-yellow/20 w-full"><div class="h-1 bg-brutal-yellow" style="width:100%"></div></div>
+                    </div>
+                </div>
+
+                <!-- Pushes -->
+                <div class="brutal-border bg-brutal-black p-6 brutal-shadow-green relative overflow-hidden group hover:translate-x-[-4px] hover:translate-y-[-4px] hover:shadow-[12px_12px_0px_#00ff88] transition-all duration-200">
+                    <div class="absolute top-0 right-0 text-[80px] font-black text-brutal-green/5 leading-none select-none">↑</div>
+                    <div class="relative">
+                        <div class="text-xs font-mono text-brutal-green/70 tracking-widest uppercase mb-2">Pushes</div>
+                        <div id="stat-pushes" class="text-5xl font-black font-sans text-brutal-green count-up">0</div>
+                        <div class="mt-2 h-1 bg-brutal-green/20 w-full"><div id="bar-pushes" class="h-1 bg-brutal-green transition-all duration-500" style="width:0%"></div></div>
+                    </div>
+                </div>
+
+                <!-- Pull Requests -->
+                <div class="brutal-border bg-brutal-black p-6 brutal-shadow-pink relative overflow-hidden group hover:translate-x-[-4px] hover:translate-y-[-4px] hover:shadow-[12px_12px_0px_#ff3cac] transition-all duration-200">
+                    <div class="absolute top-0 right-0 text-[80px] font-black text-brutal-pink/5 leading-none select-none">⑂</div>
+                    <div class="relative">
+                        <div class="text-xs font-mono text-brutal-pink/70 tracking-widest uppercase mb-2">Pull Requests</div>
+                        <div id="stat-prs" class="text-5xl font-black font-sans text-brutal-pink count-up">0</div>
+                        <div class="mt-2 h-1 bg-brutal-pink/20 w-full"><div id="bar-prs" class="h-1 bg-brutal-pink transition-all duration-500" style="width:0%"></div></div>
+                    </div>
+                </div>
+
+                <!-- Deployments -->
+                <div class="brutal-border bg-brutal-black p-6 brutal-shadow-blue relative overflow-hidden group hover:translate-x-[-4px] hover:translate-y-[-4px] hover:shadow-[12px_12px_0px_#4d7cff] transition-all duration-200">
+                    <div class="absolute top-0 right-0 text-[80px] font-black text-brutal-blue/5 leading-none select-none">🚀</div>
+                    <div class="relative">
+                        <div class="text-xs font-mono text-brutal-blue/70 tracking-widest uppercase mb-2">Deployments</div>
+                        <div id="stat-deploys" class="text-5xl font-black font-sans text-brutal-blue count-up">0</div>
+                        <div class="mt-2 h-1 bg-brutal-blue/20 w-full"><div id="bar-deploys" class="h-1 bg-brutal-blue transition-all duration-500" style="width:0%"></div></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══ EVENTS TABLE ═══ -->
+        <section id="events-section">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-1 bg-brutal-red"></div>
+                    <h2 class="text-xs font-mono tracking-[0.3em] uppercase text-brutal-white/50">Live Event Feed</h2>
+                    <div class="flex-1 h-px bg-brutal-white/10"></div>
+                </div>
+                <div id="refresh-indicator" class="flex items-center gap-2 opacity-0 transition-opacity duration-300">
+                    <div class="w-2 h-2 bg-brutal-yellow animate-blink"></div>
+                    <span class="text-[10px] font-mono text-brutal-yellow/70 uppercase">Refreshing</span>
+                </div>
+            </div>
+
+            <!-- Table container -->
+            <div class="brutal-border bg-brutal-black brutal-shadow-red overflow-hidden">
+                <!-- Table header -->
+                <div class="grid grid-cols-12 gap-0 border-b-4 border-brutal-red bg-brutal-red/10 px-4 py-3">
+                    <div class="col-span-2 text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-brutal-red">Event</div>
+                    <div class="col-span-2 text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-brutal-white/60">Repository</div>
+                    <div class="col-span-1 text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-brutal-white/60">Branch</div>
+                    <div class="col-span-1 text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-brutal-white/60">Author</div>
+                    <div class="col-span-3 text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-brutal-white/60">Message</div>
+                    <div class="col-span-2 text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-brutal-white/60">Time</div>
+                    <div class="col-span-1 text-[10px] font-mono font-bold tracking-[0.2em] uppercase text-brutal-white/60">Status</div>
+                </div>
+
+                <!-- Table body — populated by JavaScript -->
+                <div id="events-body" class="divide-y divide-brutal-white/5 brutal-table max-h-[600px] overflow-y-auto">
+                    <!-- Empty state -->
+                    <div id="empty-state" class="flex flex-col items-center justify-center py-20 px-4">
+                        <div class="text-6xl mb-4">📡</div>
+                        <div class="text-xl font-black font-sans text-brutal-white/30 uppercase tracking-widest mb-2">
+                            Waiting for Events
+                        </div>
+                        <div class="text-xs font-mono text-brutal-white/20 max-w-md text-center">
+                            Configure your GitHub webhook to point to<br>
+                            <span class="text-brutal-yellow/60">/webhook</span> and events will appear here in real-time.
+                        </div>
+                        <div class="mt-6 flex items-center gap-2">
+                            <div class="w-2 h-2 bg-brutal-yellow animate-pulse rounded-full"></div>
+                            <span class="text-[10px] font-mono text-brutal-yellow/50 uppercase tracking-widest">Listening...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══ ARCHITECTURE INFO BAR ═══ -->
+        <section class="brutal-border-yellow bg-brutal-yellow/5 p-6">
+            <div class="flex flex-wrap items-center justify-center gap-4 text-xs font-mono text-brutal-yellow/60 uppercase tracking-widest">
+                <span class="flex items-center gap-2"><span class="text-lg">⚙️</span> Flask</span>
+                <span class="text-brutal-yellow/20">│</span>
+                <span class="flex items-center gap-2"><span class="text-lg">🪣</span> AWS S3</span>
+                <span class="text-brutal-yellow/20">│</span>
+                <span class="flex items-center gap-2"><span class="text-lg">📬</span> AWS SNS</span>
+                <span class="text-brutal-yellow/20">│</span>
+                <span class="flex items-center gap-2"><span class="text-lg">🐙</span> GitHub Webhooks</span>
+                <span class="text-brutal-yellow/20">│</span>
+                <span class="flex items-center gap-2"><span class="text-lg">🐳</span> Docker</span>
+                <span class="text-brutal-yellow/20">│</span>
+                <span class="flex items-center gap-2"><span class="text-lg">🏗️</span> Terraform</span>
+            </div>
+        </section>
+    </main>
+
+    <!-- ═══════════════════════════════════════════════════════
+         FOOTER
+         ═══════════════════════════════════════════════════════ -->
+    <footer class="relative z-10 border-t-4 border-brutal-white/10 mt-12">
+        <div class="max-w-7xl mx-auto px-6 py-6 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="text-[10px] font-mono text-brutal-white/30 uppercase tracking-widest">
+                DevOps Pipeline Visualizer &copy; 2025 — Built with Brutalism
+            </div>
+            <div class="text-[10px] font-mono text-brutal-white/20">
+                REFRESH INTERVAL: <span class="text-brutal-yellow/50">10,000ms</span> ·
+                ENDPOINT: <span class="text-brutal-green/50">/events</span> ·
+                WEBHOOK: <span class="text-brutal-red/50">/webhook</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ═══════════════════════════════════════════════════════
+         JAVASCRIPT — Auto-Refresh + Rendering
+         ═══════════════════════════════════════════════════════ -->
+    <script>
+        // ── Configuration ─────────────────────────────────────
+        const REFRESH_INTERVAL = 10000; // 10 seconds
+        const API_ENDPOINT = '/events';
+
+        // ── DOM References ────────────────────────────────────
+        const eventsBody = document.getElementById('events-body');
+        const emptyState = document.getElementById('empty-state');
+        const lastUpdate = document.getElementById('last-update');
+        const refreshIndicator = document.getElementById('refresh-indicator');
+
+        const statTotal = document.getElementById('stat-total');
+        const statPushes = document.getElementById('stat-pushes');
+        const statPRs = document.getElementById('stat-prs');
+        const statDeploys = document.getElementById('stat-deploys');
+
+        const barPushes = document.getElementById('bar-pushes');
+        const barPRs = document.getElementById('bar-prs');
+        const barDeploys = document.getElementById('bar-deploys');
+
+        // ── Event Type Icons ──────────────────────────────────
+        const EVENT_ICONS = {
+            push: '↑ PUSH',
+            pull_request: '⑂ PR',
+            deployment: '🚀 DEPLOY',
+        };
+
+        const EVENT_COLORS = {
+            push: 'text-brutal-green',
+            pull_request: 'text-brutal-pink',
+            deployment: 'text-brutal-blue',
+        };
+
+        // ── Status Badge Mapping ──────────────────────────────
+        function getStatusBadge(status) {
+            const map = {
+                success: 'badge-success',
+                open: 'badge-open',
+                merged: 'badge-merged',
+                closed: 'badge-closed',
+                forced: 'badge-forced',
+                synced: 'badge-synced',
+                review: 'badge-review',
+                production: 'badge-production',
+            };
+            return map[status] || 'badge-default';
+        }
+
+        // ── Format Timestamp ──────────────────────────────────
+        function formatTime(timestamp) {
+            if (!timestamp) return '—';
+            try {
+                const date = new Date(timestamp);
+                const now = new Date();
+                const diffMs = now - date;
+                const diffMin = Math.floor(diffMs / 60000);
+                const diffHr = Math.floor(diffMs / 3600000);
+
+                if (diffMin < 1) return 'Just now';
+                if (diffMin < 60) return `${diffMin}m ago`;
+                if (diffHr < 24) return `${diffHr}h ago`;
+                return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            } catch {
+                return timestamp;
+            }
+        }
+
+        // ── Truncate Text ─────────────────────────────────────
+        function truncate(text, max = 50) {
+            if (!text) return '—';
+            return text.length > max ? text.substring(0, max) + '…' : text;
+        }
+
+        // ── Animate Counter ───────────────────────────────────
+        function animateCounter(element, target) {
+            const current = parseInt(element.textContent) || 0;
+            if (current === target) return;
+
+            const duration = 500;
+            const steps = 20;
+            const stepTime = duration / steps;
+            const increment = (target - current) / steps;
+            let step = 0;
+
+            const timer = setInterval(() => {
+                step++;
+                if (step >= steps) {
+                    element.textContent = target;
+                    clearInterval(timer);
+                } else {
+                    element.textContent = Math.round(current + increment * step);
+                }
+            }, stepTime);
+
+            // Pop animation
+            element.style.transform = 'scale(1.1)';
+            setTimeout(() => { element.style.transform = 'scale(1)'; }, 300);
+        }
+
+        // ── Render Event Row ──────────────────────────────────
+        function renderEventRow(event, index) {
+            const icon = EVENT_ICONS[event.event_type] || event.event_type.toUpperCase();
+            const colorClass = EVENT_COLORS[event.event_type] || 'text-brutal-white';
+            const badgeClass = getStatusBadge(event.status);
+
+            return `
+                <div class="grid grid-cols-12 gap-0 px-4 py-3 items-center hover:bg-brutal-yellow/5 transition-all duration-150 animate-slide-up" style="animation-delay: ${index * 30}ms">
+                    <div class="col-span-2">
+                        <span class="font-mono font-bold text-xs ${colorClass} tracking-wider">${icon}</span>
+                    </div>
+                    <div class="col-span-2">
+                        <span class="font-mono text-xs text-brutal-white/80" title="${event.repo_name}">${truncate(event.repo_name, 25)}</span>
+                    </div>
+                    <div class="col-span-1">
+                        <span class="font-mono text-xs text-brutal-cyan">${truncate(event.branch, 15)}</span>
+                    </div>
+                    <div class="col-span-1">
+                        <span class="font-mono text-xs text-brutal-orange">${truncate(event.author, 12)}</span>
+                    </div>
+                    <div class="col-span-3">
+                        <span class="font-mono text-xs text-brutal-white/50" title="${event.commit_message}">${truncate(event.commit_message, 45)}</span>
+                    </div>
+                    <div class="col-span-2">
+                        <span class="font-mono text-[10px] text-brutal-white/40">${formatTime(event.timestamp)}</span>
+                    </div>
+                    <div class="col-span-1">
+                        <span class="inline-block px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider ${badgeClass}">${event.status}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ── Update Dashboard ──────────────────────────────────
+        async function updateDashboard() {
+            // Show refresh indicator
+            refreshIndicator.style.opacity = '1';
+
+            try {
+                const response = await fetch(API_ENDPOINT);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+                const data = await response.json();
+
+                // Update stats with animation
+                animateCounter(statTotal, data.stats.total);
+                animateCounter(statPushes, data.stats.pushes);
+                animateCounter(statPRs, data.stats.pull_requests);
+                animateCounter(statDeploys, data.stats.deployments);
+
+                // Update progress bars
+                const total = data.stats.total || 1;
+                barPushes.style.width = `${(data.stats.pushes / total) * 100}%`;
+                barPRs.style.width = `${(data.stats.pull_requests / total) * 100}%`;
+                barDeploys.style.width = `${(data.stats.deployments / total) * 100}%`;
+
+                // Update events table
+                if (data.events && data.events.length > 0) {
+                    emptyState.style.display = 'none';
+                    const rows = data.events.map((event, i) => renderEventRow(event, i)).join('');
+                    // Keep empty state hidden, replace only event rows
+                    eventsBody.innerHTML = rows;
+                } else {
+                    emptyState.style.display = 'flex';
+                }
+
+                // Update timestamp
+                lastUpdate.textContent = new Date().toLocaleTimeString('en-US', {
+                    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+                });
+
+            } catch (err) {
+                console.error('[Dashboard] Fetch error:', err);
+                // Show error state on connection badge
+                const status = document.getElementById('connection-status');
+                status.classList.add('border-brutal-red');
+                setTimeout(() => status.classList.remove('border-brutal-red'), 3000);
+            }
+
+            // Hide refresh indicator
+            setTimeout(() => { refreshIndicator.style.opacity = '0'; }, 500);
+        }
+
+        // ── Initialize ────────────────────────────────────────
+        // First fetch immediately, then every 10s
+        updateDashboard();
+        setInterval(updateDashboard, REFRESH_INTERVAL);
+
+        // ── Scroll Reveal Animation ───────────────────────────
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('visible');
+                }
+            });
+        }, { threshold: 0.1 });
+
+        document.querySelectorAll('.reveal-on-scroll').forEach(el => observer.observe(el));
+
+        // ── Console branding ──────────────────────────────────
+        console.log(
+            '%c⚡ DEVOPS PIPELINE VISUALIZER ',
+            'background: #ffd500; color: #0a0a0a; font-size: 16px; font-weight: bold; padding: 8px 16px;'
+        );
+        console.log(
+            '%cBrutalist Edition — Auto-refresh: 10s',
+            'color: #ff2d2d; font-family: monospace;'
+        );
+    </script>
+</body>
+</html>
